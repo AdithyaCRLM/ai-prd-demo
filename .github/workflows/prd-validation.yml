@@ -1,1 +1,48 @@
+name: PRD Validation Demo
+
+on:
+  pull_request:
+    types: [opened, synchronize]
+
+permissions:
+  pull-requests: write
+  issues: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check if PR references an Issue
+        id: check_issue
+        run: |
+          PR_BODY="${{ github.event.pull_request.body }}"
+          ISSUE_NUMBER=$(echo "$PR_BODY" | grep -o '#[0-9]\+' | head -n 1)
+
+          if [ -z "$ISSUE_NUMBER" ]; then
+            echo "No issue referenced"
+            echo "DECISION=REJECT" >> $GITHUB_ENV
+          else
+            echo "Issue found: $ISSUE_NUMBER"
+            echo "DECISION=APPROVE" >> $GITHUB_ENV
+          fi
+
+      - name: Post Review Decision
+        run: |
+          if [ "$DECISION" == "APPROVE" ]; then
+            EVENT="APPROVE"
+            BODY="✅ PR references a PRD Issue. Approved automatically."
+          else
+            EVENT="REQUEST_CHANGES"
+            BODY="❌ PR must reference a PRD Issue (e.g., Closes #1)."
+          fi
+
+          curl -s -X POST \
+            -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
+            -H "Content-Type: application/json" \
+            https://api.github.com/repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/reviews \
+            -d "{
+              \"event\": \"$EVENT\",
+              \"body\": \"$BODY\"
+            }"
 
